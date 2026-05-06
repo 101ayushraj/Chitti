@@ -5,7 +5,6 @@ import streamlit as st
 if 'messages' not in st.session_state:
     st.session_state.messages = [ SystemMessage(content="You are a helpful assistant that answers questions.")]
 
-
 def invoke_model(messages):
     return chain.invoke(messages)
 
