@@ -10,7 +10,7 @@ def deep_clean_text(text):
     return re.sub(r'[\x00-\x1F\x7F]', '', text)
 
 
-def build_permanent_vector_db(data_folder, database_folder):
+def build_permanent_vector_db(data_folder):
     if not os.path.exists(data_folder) or not os.listdir(data_folder):
         return None
 
@@ -40,4 +40,4 @@ if __name__ == "__main__":
     DATABASE_SAVE_FOLDER = "our_database\chroma_database"
 
     os.makedirs(DATA_SOURCE_FOLDER, exist_ok=True)
-    build_permanent_vector_db(DATA_SOURCE_FOLDER, DATABASE_SAVE_FOLDER)
+    build_permanent_vector_db(DATA_SOURCE_FOLDER)
