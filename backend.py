@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 from langchain_ollama import OllamaEmbeddings
 from langchain_community.vectorstores import Chroma
 import streamlit as st
-# from deep_translator import GoogleTranslator
 from deep_translator import GoogleTranslator 
 
 @st.cache_resource
