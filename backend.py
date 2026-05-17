@@ -6,6 +6,7 @@ from langchain_ollama import OllamaEmbeddings
 from langchain_community.vectorstores import Chroma
 import streamlit as st
 from deep_translator import GoogleTranslator 
+from langchain_deepseek import ChatDeepSeek
 
 @st.cache_resource
 def load_retriever():
@@ -17,7 +18,15 @@ def load_retriever():
     return db.as_retriever(search_kwargs={"k": 8})
 
 load_dotenv()
-model=ChatGroq(model="openai/gpt-oss-120b", temperature=0)
+# model = ChatDeepSeek(
+#     model="deepseek-v4-flash", 
+#     temperature=0.1
+# )
+model=ChatGroq(
+    model='openai/gpt-oss-120b',
+    temperature=0.1
+)
+
 chain = model | StrOutputParser()
 
 def load_prompt(user_input):

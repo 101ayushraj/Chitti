@@ -5,6 +5,7 @@ from langchain_community.vectorstores import Chroma
 import streamlit as st
 import io
 from gtts import gTTS
+import speech_recognition as sr
 
  #-------------------------utility functions and others -------------------------#
 if 'messages' not in st.session_state:
@@ -36,12 +37,7 @@ def load_all_messages():
                 st.markdown(message.content)
 load_all_messages()
 
-if st.session_state.translated_text:
-    with st.chat_message("assistant"):
-        st.markdown(st.session_state.translated_text)
-
-user_input  = st.chat_input("Enter your question:")
-if user_input:
+def get_response(user_input: str):
     st.session_state.translated_text = ""
     st.session_state.messages.append(HumanMessage(content=user_input))
     with st.chat_message("user"):
@@ -55,7 +51,24 @@ if user_input:
             st.session_state.to_speech_content = full_response
             with st.chat_message("assistant"):
                 st.markdown(full_response)
- 
+
+if st.session_state.translated_text:
+    with st.chat_message("assistant"):
+        st.markdown(st.session_state.translated_text)
+
+if user_input := st.chat_input("Enter your question:", accept_audio=True):
+    if user_input.audio:
+        if user_input.audio:
+            with st.spinner("Transcribing audio..."):
+                r = sr.Recognizer()
+                with sr.AudioFile(user_input.audio) as source:
+                    audio_data = r.record(source)
+                    final_prompt = r.recognize_google(audio_data)
+                    get_response(final_prompt)
+    else:
+        get_response(user_input.text)
+
+
 
 if len(st.session_state.messages) > 0:
     if st.button('Translate to Hindi'):
