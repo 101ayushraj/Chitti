@@ -46,11 +46,12 @@ def get_response(user_input: str):
         system_prompt = load_prompt(user_input)
         final_messages = [system_prompt] + st.session_state.messages[-10:]
         with st.spinner("Generating answer -->"):
-            full_response = chain.invoke(final_messages)
-            st.session_state.messages.append(AIMessage(content=full_response))
-            st.session_state.to_speech_content = full_response
+            final_state = chain.invoke({'messages':final_messages})
+            ai_response_text=final_state["messages"][-1].content
+            st.session_state.messages.append(AIMessage(content=ai_response_text))
+            st.session_state.to_speech_content = ai_response_text
             with st.chat_message("assistant"):
-                st.markdown(full_response)
+                st.markdown(ai_response_text)
 
 if st.session_state.translated_text:
     with st.chat_message("assistant"):
