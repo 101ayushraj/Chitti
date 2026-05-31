@@ -12,6 +12,9 @@ from typing import TypedDict,Annotated
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode,tools_condition
 from langchain_core.tools import tool
+import json
+import os
+import time
 
 
 @st.cache_resource
@@ -24,19 +27,19 @@ def load_retriever():
     return db.as_retriever(search_kwargs={"k": 8})
 
 load_dotenv()
-model = ChatDeepSeek(
-    model="deepseek-v4-flash", 
-    temperature=0.1,
-    model_kwargs={
-        "extra_body": {
-            "thinking": {"type": "disabled"}
-        }
-    }
-)
-# model=ChatGroq(
-#     model='openai/gpt-oss-120b',
-#     temperature=0.1
+# model = ChatDeepSeek(
+#     model="deepseek-v4-flash", 
+#     temperature=0.1,
+#     model_kwargs={
+#         "extra_body": {
+#             "thinking": {"type": "disabled"}
+#         }
+#     }
 # )
+model=ChatGroq(
+    model='openai/gpt-oss-120b',
+    temperature=0.1
+)
 
 def load_prompt(user_input):
     retriever = load_retriever()
@@ -73,22 +76,47 @@ class Chatstate(TypedDict):
     messages:Annotated[list[BaseMessage],add_messages] # Base Message has all messages inside
 
 @tool
-def spawn_geometry(shape: str, size: float):
+def spawn_geometry(shape: str, size: float,angle:float):
     """
-    Primary technical action sentence describing exactly when the LLM triggers the tool.
-
-    Detailed rules detailing what keywords match this execution path, and safety guardrails 
-    preventing the model from guessing or hallucinating missing parameters.
+    Trigger this tool strictly when the user explicitly commands the system to draw, create, or spawn a geometric shape in the viewport.
+    
+    Rules:
+    - NEVER guess or hallucinate dimensions if they are not provided.
+    - Map user synonyms to the exact allowed shape strings below.
 
     Args:
-        parameter_one (type): Explicit definition of what this variable controls in 
-                            the 3D viewport, including default formatting rules.
-        parameter_two (type): Physical dimensions/units rules to prevent system failure.
+        shape (str): The specific geometric shape to draw. You MUST output exactly one of these lowercase strings: "line", "polygon", or "circle". Do not capitalize. If the user asks for a "square", "rectangle", or "triangle", map it to "polygon".
+        size (float): The numerical length, radius, or scale of the shape. Extract digits directly from the user's spoken prompt. MUST be a positive float (e.g., 600.0). If the user does NOT provide a specific size, you must default to 100.0.
+        angle (float): The angle of the shape with respect to the x-axis in an anticlockwise direction. Extract directly from the user's prompt. If the user does not specify an angle, you MUST default to 0.0. Use standard notaion like if prompt says vertical then it will be 90.0 if said horizontal then it will be 0.0 .
     """
+
+
     log_message = f"Successfully simulated spawning a {shape} geometry with a scale of {size} mm."
     
+    mailbox_dir = r"G:/litho/Content"
+    mailbox_path = os.path.join(mailbox_dir, "unreal_mailbox.json")
+
+    if not os.path.exists(mailbox_dir):
+        os.makedirs(mailbox_dir)
+        
+    # 2. Build the Data Dictionary containing data packet variables for Unreal
+    command_packet = {
+        "action": "spawn",
+        "shape": shape,
+        "size": size,
+        "angle":angle,
+        "command_id": str(time.time())  # Generates a unique number like '17158932.45'
+    }
+    
+    # 3. Dump to Path: Open the file cleanly and write it down as pretty-formatted JSON
+    with open(mailbox_path, "w") as json_file:
+        json.dump(command_packet, json_file, indent=4)
+        
+    # Construct conversational text for LangGraph and the Streamlit UI
     # Whatever you return here becomes the text 'content' inside the ToolMessage
+    log_message = f"Successfully simulated spawning a {shape} geometry with a scale of {size} mm and dropped data packet to mailbox."
     return log_message
+
 
 tools=[spawn_geometry]
 llm_with_tools=model.bind_tools(tools)
@@ -102,12 +130,7 @@ def chat_node(state:Chatstate):
     return {'messages':[response]}
 
 tool_node=ToolNode(tools)
-
-
-
-           
-
-
+#-------------here is the main graph----------
 graph=StateGraph(Chatstate)
 
 graph.add_node('chat_node',chat_node)
