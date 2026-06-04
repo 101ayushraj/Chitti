@@ -1,13 +1,12 @@
 from backend import chain,load_retriever,load_prompt,translate_to_hindi
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from langchain_ollama import OllamaEmbeddings
-from langchain_community.vectorstores import Chroma
 import streamlit as st
 import io
 from gtts import gTTS
+import time
+import os
 import speech_recognition as sr
-
- #-------------------------utility functions and others -------------------------#
+ #-----------------utility functions and others functions -----------------#
 if 'messages' not in st.session_state:
     st.session_state.messages = [ ]
 
@@ -19,13 +18,6 @@ if 'translate_button' not in st.session_state:
 
 if 'to_speech_content' not in st.session_state:
     st.session_state.to_speech_content = ""
-#---------------------------main ui-------------------------#
-
-st.sidebar.title("RAG Lithography Assistant")
-if button:=st.sidebar.button('clear chat'):
-    st.session_state.messages = []
-    st.session_state.translated_text = ""
-    st.session_state.to_speech_content = ""
 
 def load_all_messages():
     for message in st.session_state.messages:
@@ -35,7 +27,9 @@ def load_all_messages():
         elif isinstance(message, AIMessage):
             with st.chat_message("assistant"):
                 st.markdown(message.content)
+
 load_all_messages()
+
 
 def get_response(user_input: str):
     st.session_state.translated_text = ""
@@ -53,6 +47,67 @@ def get_response(user_input: str):
             with st.chat_message("assistant"):
                 st.markdown(ai_response_text)
 
+#--------------------audio manager-------------------------------
+UNREAL_AUDIO_PATH = r"G:\litho\Saved\UserAudioInput.wav.wav"
+PROCESSING_AUDIO_PATH = r"G:\litho\Saved\processing_recording.wav"
+
+def external_unreal_audio_exists():
+    return os.path.exists(UNREAL_AUDIO_PATH)
+
+def transcribe_local_wav_file():
+    r = sr.Recognizer()
+    try:
+        with sr.AudioFile(PROCESSING_AUDIO_PATH) as source:
+            audio_data = r.record(source)
+            transcription = r.recognize_google(audio_data)
+            return transcription
+    except Exception as e:
+        st.error(f"Error reading the audio file {e}")
+        return None
+
+def clear_or_delete_processed_wav():
+    try:
+        if os.path.exists(PROCESSING_AUDIO_PATH):
+            os.remove(PROCESSING_AUDIO_PATH) 
+    except Exception as e:
+        st.error(f"Failed to move/delete the audio file. {e}")
+
+@st.fragment(run_every=2)
+def watch_for_unreal_audio():
+    if external_unreal_audio_exists():
+        st.markdown('***🎙️ Processing Unreal Input...***')
+        try:
+            if os.path.exists(PROCESSING_AUDIO_PATH):
+                os.remove(PROCESSING_AUDIO_PATH)
+            os.rename(UNREAL_AUDIO_PATH,PROCESSING_AUDIO_PATH)
+        except Exception as e:
+            st.write(f"Waiting for file lock to clear... ({e})")
+            return
+
+        with st.spinner("Unreal Engine audio detected! Transcribing..."):
+            final_prompt = transcribe_local_wav_file()
+            clear_or_delete_processed_wav() 
+
+            if final_prompt: 
+                st.session_state.pending_unreal_audio = final_prompt
+                st.rerun()
+
+watch_for_unreal_audio()
+
+if "pending_unreal_audio" in st.session_state:
+    audio_text = st.session_state.pending_unreal_audio
+    del st.session_state.pending_unreal_audio 
+    get_response(audio_text)
+
+#---------------------------main ui-------------------------#
+
+st.sidebar.title("RAG Lithography Assistant")
+
+if button:=st.sidebar.button('clear chat'):
+    st.session_state.messages = []
+    st.session_state.translated_text = ""
+    st.session_state.to_speech_content = ""
+
 if st.session_state.translated_text:
     with st.chat_message("assistant"):
         st.markdown(st.session_state.translated_text)
@@ -64,8 +119,16 @@ if user_input := st.chat_input("Enter your question:", accept_audio=True):
                 r = sr.Recognizer()
                 with sr.AudioFile(user_input.audio) as source:
                     audio_data = r.record(source)
-                    final_prompt = r.recognize_google(audio_data)
-                    get_response(final_prompt)
+                    try:
+                        final_prompt = r.recognize_google(audio_data)
+                    except sr.UnknownValueError:
+                            st.error("Could not understand audio.")
+                            final_prompt = None
+                    except sr.RequestError as e:
+                            st.error(f"Google Speech API request failed: {e}")
+                            final_prompt = None
+
+            get_response(final_prompt)
     else:
         get_response(user_input.text)
 
@@ -88,4 +151,3 @@ if len(st.session_state.messages) > 0:
             sound_file.seek(0)
             st.audio(sound_file,autoplay=False)
 
-        
