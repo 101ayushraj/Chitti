@@ -36,8 +36,8 @@ def build_permanent_vector_db(data_folder):
 
 
 if __name__ == "__main__":
-    DATA_SOURCE_FOLDER = "our_database\database_documents"
-    DATABASE_SAVE_FOLDER = "our_database\chroma_database"
+    data_source = "our_database\database_documents"
+    database_save = "our_database\chroma_database"
 
-    os.makedirs(DATA_SOURCE_FOLDER, exist_ok=True)
-    build_permanent_vector_db(DATA_SOURCE_FOLDER)
+    os.makedirs(data_source, exist_ok=True)
+    build_permanent_vector_db(database_save)

@@ -1,9 +1,8 @@
-from backend import chain,load_retriever,load_prompt,translate_to_hindi
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from backend import chain,load_prompt,translate_to_hindi
+from langchain_core.messages import HumanMessage, AIMessage
 import streamlit as st
 import io
 from gtts import gTTS
-import time
 import os
 import speech_recognition as sr
  #-----------------utility functions and others functions -----------------#
@@ -26,7 +25,7 @@ def load_all_messages():
                 st.write(message.content)
         elif isinstance(message, AIMessage):
             with st.chat_message("assistant"):
-                st.markdown(message.content)
+                st.markdown(message.content,unsafe_allow_html=True)
 
 load_all_messages()
 
@@ -41,11 +40,16 @@ def get_response(user_input: str):
         final_messages = [system_prompt] + st.session_state.messages[-10:]
         with st.spinner("Generating answer -->"):
             final_state = chain.invoke({'messages':final_messages})
-            ai_response_text=final_state["messages"][-1].content
+
+            role_name = final_state['role']
+            message_content = final_state["messages"][-1].content
+            ai_response_text = f'<span style="font-size: 22px; font-weight: bold;">{role_name} :</span><br>{message_content}'
             st.session_state.messages.append(AIMessage(content=ai_response_text))
             st.session_state.to_speech_content = ai_response_text
             with st.chat_message("assistant"):
-                st.markdown(ai_response_text)
+                st.markdown(ai_response_text,unsafe_allow_html=True)
+
+
 
 #--------------------audio manager-------------------------------
 UNREAL_AUDIO_PATH = r"G:\litho\Saved\UserAudioInput.wav.wav"
@@ -86,7 +90,7 @@ def watch_for_unreal_audio():
 
         with st.spinner("Unreal Engine audio detected! Transcribing..."):
             final_prompt = transcribe_local_wav_file()
-            clear_or_delete_processed_wav() 
+            # clear_or_delete_processed_wav() 
 
             if final_prompt: 
                 st.session_state.pending_unreal_audio = final_prompt
@@ -99,7 +103,7 @@ if "pending_unreal_audio" in st.session_state:
     del st.session_state.pending_unreal_audio 
     get_response(audio_text)
 
-#---------------------------main ui-------------------------#
+#---------------------------main ui--------------------=------#
 
 st.sidebar.title("RAG Lithography Assistant")
 

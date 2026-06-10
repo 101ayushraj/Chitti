@@ -1,14 +1,13 @@
-from langchain_core.output_parsers import StrOutputParser
 from langchain_groq import ChatGroq
-from langchain_core.messages import BaseMessage,HumanMessage, AIMessage, SystemMessage,ToolMessage
+from langchain_core.messages import BaseMessage, SystemMessage
 from dotenv import load_dotenv
 from langchain_ollama import OllamaEmbeddings
 from langchain_community.vectorstores import Chroma
 import streamlit as st
 from deep_translator import GoogleTranslator 
-from langchain_deepseek import ChatDeepSeek
-from langgraph.graph import StateGraph,START,END
-from typing import TypedDict,Annotated
+from langgraph.graph import StateGraph,START
+from typing import TypedDict,Annotated,Literal
+from pydantic import BaseModel, Field
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode,tools_condition
 from langchain_core.tools import tool
@@ -27,26 +26,13 @@ def load_retriever():
     return db.as_retriever(search_kwargs={"k": 8})
 
 load_dotenv()
-# model = ChatDeepSeek(
-#     model="deepseek-v4-flash", 
-#     # temperature=0.1,
-#     model_kwargs={
-#         "extra_body": {
-#             "thinking": {"type": "enabled"}
-#         }
-#     }
-# )
-# model = ChatDeepSeek(
-#     model="deepseek-v4-pro", 
-#     # temperature=0.1,
-#     model_kwargs={
-#         "extra_body": {
-#             "thinking": {"type": "enabled"}
-#         }
-#     }
-# )
+
 model=ChatGroq(
     model='openai/gpt-oss-120b',
+    temperature=0.1
+)
+model_for_role=ChatGroq(
+    model='llama-3.3-70b-versatile',
     temperature=0.1
 )
 
@@ -78,12 +64,8 @@ def load_prompt(user_input):
 def translate_to_hindi(text):
     return GoogleTranslator(source='auto', target='hi').translate(text)
 
-# chain = model | StrOutputParser()
 
 #------------------ Lang graph integration --------------
-class Chatstate(TypedDict):
-    messages:Annotated[list[BaseMessage],add_messages] # Base Message has all messages inside
-
 @tool
 def spawn_geometry(commands: list[dict]):
     """
@@ -132,26 +114,38 @@ def spawn_geometry(commands: list[dict]):
     if not os.path.exists(mailbox_dir):
         os.makedirs(mailbox_dir)
         
-    # 2. Build the Data Dictionary containing data packet variables for Unreal
     command_packet = {
         "commands": commands,
         "command_id": str(time.time())
     }
 
-    # 3. Dump to Path: Open the file cleanly and write it down as pretty-formatted JSON
     with open(mailbox_path, "w") as json_file:
         json.dump(command_packet, json_file, indent=4)
         
-    # Construct conversational text for LangGraph and the Streamlit UI
-    # Whatever you return here becomes the text 'content' inside the ToolMessage
     log_message = f"Successfully dispatched a sequence of {len(commands)} drawing commands to Unreal Engine to draw your dezired shape."
     return log_message
+
+class ChatState(TypedDict):
+    messages: Annotated[list[BaseMessage], add_messages] 
+    role: str
+
+class RoleMaker(BaseModel):
+    """The LLM reads this schema and its descriptions to choose the next route."""
+    role: Literal["Safety Agent", "Maintainance Agent", "Draw Agent", "Chatbot"] = Field(
+        description="""Choose the best agent based on these strict guidelines:
+        - 'Safety Agent': Select if the question is related to hazards, emergency stops, operating thresholds, or safety compliance.
+        - 'Maintainance Agent': Select if the question is about hardware wear and tear, servicing, calibration, or maintenance schedules.
+        - 'Draw Agent': Select if the user commands the system to draw, make, generate, or display something on the Unreal Engine interface (e.g., 'make a rectangle').
+        - 'Chatbot': Select for greetings, casual conversation, or anything that doesn't fit the technical categories above.
+        """
+    )
+
 
 
 tools=[spawn_geometry]
 llm_with_tools=model.bind_tools(tools)
 
-def chat_node(state:Chatstate):
+def chat_node(state:ChatState):
     """
     LLM can answer or request tool call in available tools
     """
@@ -159,14 +153,25 @@ def chat_node(state:Chatstate):
     response=llm_with_tools.invoke(messages)
     return {'messages':[response]}
 
+def role_decide(state:ChatState):
+    """
+    LLLM will use this to decide which role is current llm is doing 
+    """
+    llm_role=model_for_role.with_structured_output(RoleMaker)
+    user_input=state['messages'][-1].content
+    decision=llm_role.invoke(user_input)
+    return{'role':decision.role}
+
 tool_node=ToolNode(tools)
 #-------------here is the main graph----------
-graph=StateGraph(Chatstate)
+graph=StateGraph(ChatState)
 
 graph.add_node('chat_node',chat_node)
 graph.add_node('tools',tool_node)
+graph.add_node('role_decide',role_decide)
 
 graph.add_edge(START,'chat_node')
+graph.add_edge(START,'role_decide')
 graph.add_conditional_edges('chat_node',tools_condition)
 graph.add_edge('tools','chat_node')
 

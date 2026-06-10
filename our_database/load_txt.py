@@ -26,7 +26,6 @@ def build_permanent_vector_db(data_path, database_folder):
     valid_chunks = []
     for chunk in chunks:
         cleaned_content = deep_clean_text(chunk.page_content)
-        # STRENGTHENED CHECK: Ensure chunk has actual alphanumeric content and decent length
         if len(cleaned_content) > 10 and re.search(r'[a-zA-Z0-9]', cleaned_content):
             chunk.page_content = cleaned_content
             valid_chunks.append(chunk)
@@ -35,7 +34,6 @@ def build_permanent_vector_db(data_path, database_folder):
 
     embeddings = OllamaEmbeddings(model="bge-m3:latest")
     
-    # Initialize an empty Chroma collection first
     vector_db = Chroma(
         persist_directory=database_folder,
         embedding_function=embeddings,
