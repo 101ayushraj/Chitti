@@ -1,4 +1,4 @@
-# Project Litho Agentic RAG
+# Litho Agentic RAG
 
 ### Guarded Multi-Agent RAG & Unreal Engine 5 Simulation System for Semiconductor Cleanroom Operations
 
