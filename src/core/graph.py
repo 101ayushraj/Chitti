@@ -110,7 +110,7 @@ class ChatState(TypedDict):
     role: str
     is_blocked: Optional[bool]
     eval_results: Optional[dict]
-    rag_calls: Optional[int]   # Fixed: Optional so it's safe when key is absent
+    rag_calls: Optional[int]   
 
 
 class RoleMaker(BaseModel):
@@ -151,7 +151,7 @@ def guardrail_node(state: ChatState) -> dict:
         asyncio.set_event_loop(loop)
     nest_asyncio.apply(loop)
 
-    # Fresh LLMRails bound to THIS thread's event loop
+    
     thread_rail_llm = ChatGroq(
         model="openai/gpt-oss-120b",
         temperature=0,
@@ -280,10 +280,10 @@ def guarded_tool_node(state: ChatState) -> dict:
                         "Answer using the existing retrieved context."
                     ),
                     tool_call_id=rag_calls[0]["id"],
-                    name="load_prompt",    # Fixed: ToolMessage requires 'name' field
+                    name="load_prompt",   
                 )
             ],
-            "rag_calls": calls_used + len(rag_calls),  # Fixed: counter must increment even when blocked
+            "rag_calls": calls_used + len(rag_calls),  
         }
 
     result = tool_node.invoke(state)

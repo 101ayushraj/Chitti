@@ -15,7 +15,7 @@ if 'messages' not in st.session_state:
     st.session_state.messages = []
 
 if 'roles' not in st.session_state:
-    st.session_state.roles = []  # parallel list to messages, stores role for each AIMessage
+    st.session_state.roles = []  
 
 if 'translated_text' not in st.session_state:
     st.session_state.translated_text = ""
@@ -29,7 +29,7 @@ if 'to_speech_content' not in st.session_state:
 
 def load_all_messages():
     """Renders all conversation history in the UI."""
-    # Fixed: use zip over paired (message, role) lists instead of a fragile manual index.
+   
     ai_messages = [(m, r) for m, r in zip(st.session_state.messages, st.session_state.roles)
                    if isinstance(m, AIMessage)]
     ai_iter = iter(ai_messages)
@@ -66,7 +66,6 @@ def get_response(user_input: str):
         final_messages = st.session_state.messages[-10:]
 
         with st.spinner("Generating answer..."):
-            # Fixed: pass all required ChatState keys so LangGraph doesn't raise a ValidationError
             final_state = chain.invoke(
                 {
                     "messages": final_messages,
@@ -77,12 +76,12 @@ def get_response(user_input: str):
                 }
             )
             role_name = final_state.get('role', 'Assistant')
-            message_content = final_state["messages"][-1].content  # clean text, no HTML
+            message_content = final_state["messages"][-1].content  
             display_html = f'<span style="font-size: 22px; font-weight: bold;">{role_name} :</span><br>{message_content}'
 
-            # Store CLEAN text in messages (so history fed to LLM has no HTML)
+            
             st.session_state.messages.append(AIMessage(content=message_content))
-            st.session_state.roles.append(role_name)  # store role separately for display
+            st.session_state.roles.append(role_name)  
             st.session_state.to_speech_content = message_content
             with st.chat_message("assistant"):
                 st.markdown(display_html, unsafe_allow_html=True)
