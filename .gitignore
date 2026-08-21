@@ -1,54 +1,26 @@
-# Private Keys & Environment Variables
+# Environment & Secrets
 .env
-.env.*
+.python-version
+uv.lock
 
-# Python Scratchpads & Jupyter Notebooks
-test.ipynb
+# Virtual Environment & Caches
+.venv/
+__pycache__/
+.deepeval/
+.streamlit/
 .ipynb_checkpoints/
 
-# Python Virtual Environments
-.venv/
-venv/
-env/
-ENV/
+# Legacy Files & Notebooks
+backend.py
+frontend.py
+main.py
+*.ipynb
+NEMO GUARDRAILS RESOURCES/
 
-# Databases & Local Vector Storage
+# Local Vector Database & Raw PDFs
 our_database/chroma_storage/
-chroma_storage/
-*.db
-*.sqlite3
-
-# Local Source Documents / Datasets (Keep your raw PDFs offline)
 our_database/database_documents/
-documents/
-*.pdf
-*.docx
 
-# Project Chitti Mailbox & Audio Exchange Files
+# Audio & Exchange Files
 *.wav
 unreal_mailbox.json
-voice_mailbox.txt
-G:/litho/Saved/
-
-# Python Cache and Compilation Files
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.pytest_cache/
-.mypy_cache/
-
-# IDE and System Files
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Unreal Engine Files (If your UE project shares this directory)
-Binaries/
-DerivedDataCache/
-Intermediate/
-Saved/
-Build/
-*.sln
-.vs/

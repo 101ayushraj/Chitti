@@ -1,146 +1,229 @@
-# Project Chitti: Agentic Voice-to-AI Lithography Bridge 🤖⚙️
+# Project Litho Agentic RAG
 
-Project **"Chitti"** is an active, multi-agent RAG system built for **NIT Rourkela**. It establishes a serverless, bidirectional connection between a **Streamlit/LangGraph AI Brain** and **Unreal Engine 5 (UE5)**. 
+### Guarded Multi-Agent RAG & Unreal Engine 5 Simulation System for Semiconductor Cleanroom Operations
 
-Users can issue voice or text commands in English or Hindi to query technical college documents, trigger physical maintenance/safety protocols, or automatically manipulate and render geometric structures in a 3D Lithography simulation environment.
+Project **Litho Agentic RAG** is an active, multi-agent AI system developed for **NIT Rourkela** to assist engineers, researchers, and students in semiconductor photolithography and cleanroom operations.
 
----
-
-## 🚀 Key Features
-
-* **LangGraph Multi-Agent Routing:** Dynamically routes user intent to specialized agents using a 70B parameter LLM (`llama-3.3-70b-versatile`). Agents include:
-    * `Draw Agent`: Generates spatial coordinates and geometry.
-    * `Safety Agent`: Handles hazards and operational thresholds.
-    * `Maintenance Agent`: Handles hardware wear and calibration.
-    * `Chatbot`: Manages general inquiries.
-* **Agentic Draw Tool (120B OSS):** A specialized `spawn_geometry` LangChain tool that converts semantic text ("draw a 500x500 spiral") into precise coordinate execution steps.
-* **Serverless Mailbox Handshake:** Safely bridges Python and Unreal Engine by writing JSON payloads directly to `unreal_mailbox.json` in the UE5 Content folder, bypassing traditional network ports to avoid render-thread race conditions.
-* **Asynchronous Audio Pipeline:** Bypasses Unreal Engine's Web Browser (CEF) microphone restrictions by natively recording `.wav` files to disk and utilizing a Streamlit `@st.fragment` watcher to auto-transcribe using Google Speech Recognition.
-* **Bilingual RAG (Hindi/English):** Features strict engineering constraints providing pure Hindi (Devanagari script) TTS and text output while preserving English for mathematical/programming terminology.
-* **Advanced RAG Ingestion:** Uses IBM's `docling` to flawlessly convert complex PDFs to Markdown, chunks data via `RecursiveCharacterTextSplitter`, and embeds locally using Ollama (`bge-m3:latest`) into ChromaDB.
+The system connects a **Streamlit / LangGraph AI Brain** with **Unreal Engine 5 (UE5)**, providing voice- and text-driven technical document retrieval, cleanroom hazard and safety enforcement, hardware maintenance diagnostics, and real-time CAD geometry dispatching into 3D simulation.
 
 ---
 
-## 🛠️ Tech Stack
+## Architecture Overview
 
-* **Frontend/Environment:** Unreal Engine 5, Streamlit
-* **LLM Orchestration:** LangChain, LangGraph
-* **Models:** ChatGroq (`openai/gpt-oss-120b` & `llama-3.3-70b-versatile`)
-* **Vector Database:** ChromaDB
-* **Embeddings:** Ollama (`bge-m3:latest`)
-* **Document Parsing:** Docling (`DocumentConverter`), PyMuPDF
-* **Audio Processing:** `speech_recognition`, `gTTS` (Google Text-to-Speech)
-* **Translation:** `deep-translator`
+```mermaid
+flowchart TD
+    subgraph Input ["User Input & Audio Ingestion"]
+        UI_Text["Streamlit Text Input"]
+        UI_Voice["Streamlit Audio Recording"]
+        UE_Voice["UE5 Microphone Recording<br/>(UserAudioInput.wav)"]
+        
+        UE_Voice -->|Polled by @st.fragment| AudioService["audio_service.py<br/>(Google Speech Recognition)"]
+        UI_Voice --> AudioService
+        UI_Text --> UserQuery["User Query"]
+        AudioService --> UserQuery
+    end
 
----
+    subgraph Guardrails ["Input Validation & Safety"]
+        UserQuery --> GuardNode["NeMo Guardrails Node<br/>(src/guardrails/config/)"]
+        GuardNode -->|Jailbreak / Spam / Off-Topic| BlockResponse["[RAIL_BLOCKED] Refusal"]
+        GuardNode -->|Greeting / Identity| DialogResponse["DIALOG: Quick Response"]
+        GuardNode -->|Technical Litho Query| Passed["QUERY_PASSED"]
+    end
 
-## 📦 System Architecture 
+    subgraph LangGraph ["LangGraph Multi-Agent Core"]
+        Passed --> RoleNode["role_decide Node<br/>(gpt-oss-20b Structured Classifier)"]
+        
+        RoleNode -->|"Safety Agent / Maintenance Agent / Draw Agent / Chatbot"| Orchestrator["orchestrator Node<br/>(gpt-oss-120b Decision Engine)"]
+        
+        Orchestrator -->|Retrieval Request| GuardedTool["guarded_tool_node<br/>(Max 3 RAG Calls Budget)"]
+        GuardedTool -->|load_prompt| RAG["Contextual Compression Retriever<br/>(Flashrank Reranker + ChromaDB + Ollama BGE-M3)"]
+        RAG -->|Ranked Context| Orchestrator
+        
+        Orchestrator -->|Geometry Command| DrawTool["spawn_geometry Tool"]
+        DrawTool -->|Write JSON Payload| Mailbox["unreal_mailbox.json<br/>(G:/litho/Content/)"]
+        Mailbox -->|Poll & Render 3D Geometry| UE5Viewport["Unreal Engine 5 Viewport"]
+    end
 
-1. **Data Ingestion :** PDFs are converted to Markdown - (`document_docling.py`) , deep-cleaned of control characters, chunked, and embedded into a local Chroma vector store - (`load_txt.py`).
-2. **Voice Capture (`app.py`):** Unreal Engine records audio to `Your_litho_file\Saved\UserAudioInput.wav.wav`. Streamlit detects the file lock release, transcribes it, and pushes it to LangGraph.
-3. **Routing & RAG (`backend.py`):** The LLM retrieves NIT Rourkela documentation, assigns the prompt to an Agent Role, and translates the final answer.
-4. **Execution:** If the *Draw Agent* is triggered, a JSON sequence is formatted and pushed to `G:/litho/Content/unreal_mailbox.json`, which Unreal Engine polls and renders in 3D.
-
----
-
-## ⚙️ Installation & Setup
-
-### 1. Prerequisites
-
-Ensure you have Python 3.10+ installed and a local instance of [Ollama](https://ollama.com/) running. 
-
-Pull the required embedding model locally:
-
-```bash
-ollama pull bge-m3:latest
+    subgraph Evaluation ["Evaluation & Response Output"]
+        Orchestrator --> FinalAnswer["Final Agent Response"]
+        FinalAnswer --> DeepEvalNode["evaluate_node<br/>(DeepEval + DeepSeekJudge)"]
+        DeepEvalNode --> Metrics["Scores: Faithfulness, Answer Relevancy, Contextual Relevancy"]
+        
+        FinalAnswer --> PostProcess["translation.py (Hindi) & tts_service.py (gTTS)"]
+        PostProcess --> UIOutput["Streamlit Chat Display & Voice Playback"]
+        Metrics --> UIOutput
+    end
 ```
 
-### 2. Environment Setup
+---
 
-Clone the repository and install dependencies:
+## Core System Modules
 
+### 1. Multi-Agent Orchestration (`src/core/graph.py`)
+- **Guardrails Node (`guardrail_node`):** Runs incoming queries through NeMo Guardrails. To avoid multi-threaded event-loop deadlocks during Streamlit reruns, the rail instance is created per-call and bound to the active thread's loop.
+- **Intent Classifier (`role_decide`):** Employs `openai/gpt-oss-20b` with structured output schemas to categorize requests into:
+  - **Safety Agent:** Cleanroom compliance (Class 100/1000), chemical hazards, emergency procedures.
+  - **Maintenance Agent:** Hardware wear, stepper calibration, laser alignment, vacuum systems.
+  - **Draw Agent:** Geometric construction, wafer layout, pattern generation in 3D.
+  - **Chatbot:** Orientation and general operational inquiries.
+- **Orchestration Engine (`orchestrator_node`):** Powered by `openai/gpt-oss-120b` for multi-step reasoning, tool delegation, and final synthesis.
+- **Retrieval Rate Limiter (`guarded_tool_node`):** Caps document retrieval calls at **3 calls per question** to prevent tool loops.
+- **Evaluation Judge (`evaluate_node`):** Automatically evaluates every response via DeepEval using a custom `DeepSeekJudge` class (`deepseek/deepseek-chat` via LiteLLM) scoring:
+  - **Faithfulness:** Groundedness against retrieved cleanroom documentation.
+  - **Answer Relevancy:** Query-to-answer alignment.
+  - **Contextual Relevancy:** Signal-to-noise ratio in retrieved context.
+
+### 2. Two-Stage Neural Re-Ranked RAG (`src/core/retriever.py`)
+- **Stage 1 (Dense Retrieval):** ChromaDB vector store loaded with local Ollama `bge-m3:latest` embeddings retrieves the top 25 candidate chunks.
+- **Stage 2 (Cross-Encoder Re-Ranking):** `FlashrankRerank` (`ms-marco-TinyBERT-L-2-v2`) re-scores and narrows candidates down to the top 7 high-precision snippets.
+- **Prompt Packaging (`load_prompt`):** Formats retrieved text into strict 300-word constraint prompts tailored for cleanroom accuracy.
+
+### 3. Spatial Geometry Dispatcher (`src/core/tools.py`)
+- **`spawn_geometry` Tool:** Deconstructs user drawing commands into chronological coordinate lists (`line`, `polygon`, `circle`) with absolute angle references ($0^\circ$ = Horizontal, $90^\circ$ = Vertical).
+- **Serverless File Bridge:** Writes timestamped JSON packets to `G:/litho/Content/unreal_mailbox.json`. Unreal Engine 5 reads this file and renders the corresponding 3D spline and mesh actors in real-time.
+
+### 4. Audio, Translation & Localization (`src/services/`)
+- **Unreal Audio Listener (`audio_service.py`):** Uses `@st.fragment(run_every=2)` to continuously poll `G:\litho\Saved\UserAudioInput.wav.wav`. Handles file locks, stages audio to a processing buffer, and transcribes using Google Speech Recognition.
+- **Native Browser Audio:** Direct microphone input supported via Streamlit's chat bar.
+- **Hindi Translation (`translation.py`):** Localized translation using `deep-translator`.
+- **Text-to-Speech (`tts_service.py`):** In-memory `gTTS` audio stream generator with automatic Devanagari Unicode detection (`hi` vs `en`).
+
+### 5. Document Ingestion Pipeline (`our_database/`)
+- **`document_docling.py`:** Utilizes IBM Docling (`DocumentConverter`) to batch parse multi-column technical PDFs and cleanroom manuals into clean Markdown.
+- **`load_txt.py`:** Sanitizes non-printable control characters, chunks text via `RecursiveCharacterTextSplitter` (1000 characters, 150 overlap), and builds the local ChromaDB index.
+
+---
+
+## Directory Structure
+
+```
+RAG-Lithography/
+├── our_database/                     # Data Ingestion & Storage
+│   ├── database_documents/           # Source PDF manuals & SOPs
+│   ├── chroma_storage/               # Local ChromaDB persistent vector database
+│   ├── all_contents.txt              # Extracted Markdown knowledge base
+│   ├── document_docling.py           # Docling PDF-to-Markdown batch converter
+│   └── load_txt.py                   # Document chunker & vector database builder
+│
+├── src/                              # Application Source Code
+│   ├── core/                         # Core Agents & Tools
+│   │   ├── graph.py                  # LangGraph state machine & DeepEval judge
+│   │   ├── retriever.py              # Flashrank re-ranked RAG retriever
+│   │   └── tools.py                  # spawn_geometry CAD tool & mailbox writer
+│   │
+│   ├── guardrails/                   # Guardrail Definitions
+│   │   └── config/
+│   │       ├── config.yml            # NeMo Guardrails configuration
+│   │       ├── prompts.yml           # Rail prompts
+│   │       └── rails.co              # Colang dialogue flows & domain rules
+│   │
+│   ├── services/                     # Supporting Services
+│   │   ├── audio_service.py          # Unreal Engine audio watcher & transcriber
+│   │   ├── translation.py            # Deep-translator Hindi translation
+│   │   └── tts_service.py            # gTTS text-to-speech engine
+│   │
+│   └── ui/                           # User Interface
+│       └── app.py                    # Streamlit interface
+│
+├── .env                              # Environment configuration
+├── pyproject.toml                    # Project package metadata
+├── requirements.txt                  # Python dependencies
+└── README.md                         # Documentation
+```
+
+---
+
+## Tech Stack & Models
+
+| Layer | Component | Specification |
+| :--- | :--- | :--- |
+| **Agent Framework** | LangChain, LangGraph | State machine routing, tool loops, conditional branching |
+| **Reasoning LLM** | Groq `openai/gpt-oss-120b` | Orchestration, synthesis, geometry command generation |
+| **Routing LLM** | Groq `openai/gpt-oss-20b` | Structured Pydantic intent classification |
+| **Safety Guardrails** | NeMo Guardrails | Colang dialogue policies and domain constraints |
+| **Embeddings** | Ollama `bge-m3:latest` | Local 1024-dim dense multilingual vector embeddings |
+| **Re-Ranker** | Flashrank `ms-marco-TinyBERT-L-2-v2` | Low-latency cross-encoder contextual compression |
+| **Vector Store** | ChromaDB | Persistent vector storage with cosine distance metric |
+| **Document Parser** | IBM Docling | Multi-column PDF and table extraction |
+| **Evaluation** | DeepEval + DeepSeek API | Online Faithfulness, Relevancy, and Context scoring |
+| **Simulation** | Unreal Engine 5.7 | 3D Lithography simulation & coordinate rendering |
+| **Speech Pipeline** | Google Speech Recognition, `gTTS` | Dual-mode STT & script-aware TTS synthesis |
+| **UI** | Streamlit | Real-time chat, telemetry, and evaluation metrics UI |
+
+---
+
+## Setup & Installation
+
+### 1. Prerequisites
+- **Python 3.10 to 3.12**
+- **Ollama** installed and running locally. Pull the embedding model:
+  ```bash
+  ollama pull bge-m3:latest
+  ```
+
+### 2. Install Dependencies
 ```bash
-git clone 
-cd Project-Chitti
+git clone <repository_url>
+cd RAG-Lithography
+
+python -m venv .venv
+.venv\Scripts\activate   # Windows
+# source .venv/bin/activate # Linux/macOS
+
 pip install -r requirements.txt
 ```
 
-Create a `.env` file in the root directory and add your API keys:
+### 3. Configure Environment (`.env`)
+Create a `.env` file in the root directory:
+```ini
+GROQ_API_KEY=gsk_your_groq_api_key
+DEEPSEEK_API_KEY=sk_your_deepseek_api_key
 
+# Optional: LangSmith Monitoring
+LANGCHAIN_TRACING_V2=true
+LANGCHAIN_API_KEY=lsv2_pt_your_langsmith_api_key
+LANGCHAIN_PROJECT=Project-Litho-Agentic-RAG
 ```
-GROQ_API_KEY=your_groq_api_key_here
-```
 
-### 3. File Path Configuration
+---
 
-The backend is hardcoded to connect to a specific local Unreal Engine environment. Before running, ensure you update the paths in `app.py` and `backend.py` to match your local machine, or set them up exactly like this:
+## Running the Project
 
-* **Unreal Audio Output:** `Your_litho_file\Saved\UserAudioInput.wav.wav`
-* **Mailbox Output:** `Your_litho_file\Content\unreal_mailbox.json`
-
-### 4. Running the Project
-
-**Step 1: Build the Vector Database**
-
-Place source PDFs inside `our_database/database_documents/` and run the ingestor:
-
-source pdfs = [https://drive.google.com/drive/folders/1qTx3htT9DI_Ed6KPRrZfan2U0fDr-7wp?usp=drive_link]
-
+### Step 1: Ingest Documents & Build Vector Store
+Place PDF documents inside `our_database/database_documents/` and run:
 ```bash
-python document_docling.py
-python load_txt.py
+python our_database/document_docling.py
+python our_database/load_txt.py
 ```
 
-**Step 2: Start the AI Brain**
-
-Launch the Streamlit UI to begin listening for Unreal Engine interactions:
-
+### Step 2: Start the Streamlit Application
+Run the Streamlit application from the project root:
 ```bash
-streamlit run frontend.py
+streamlit run src/ui/app.py
 ```
 
-**Step 3: Configure Unreal Engine**
-
-1. Download and install **Unreal Engine 5.7**.
-2. Download the provided Unreal Engine project ZIP file and extract it to your preferred location.
-3. Open the extracted project in Unreal Engine 5.7.
-4. Inside the Unreal Engine Blueprint ( BP_MicManager ), locate the node, variable and other classes that specifies the audio file path and update it to point to the generated `.wav` file.
-5. Save the Blueprint and compile it before running the project.
-
-**Required Downloads**
-
-* Unreal Engine Project ZIP: [(https://drive.google.com/file/d/1hB2Z_reYEIA6pDivunKVZC__TFhyq6x1/view?usp=sharing)]
-
-After updating the `.wav` file path and compiling the Blueprint, start the project from Unreal Engine and interact with the AI assistant through the Streamlit interface.
+### Step 3: Configure Unreal Engine 5
+1. Open the **Unreal Engine 5.7** Lithography project.
+2. In `BP_MicManager`, ensure audio recordings are saved to: `Your_Project\Saved\UserAudioInput.wav.wav`.
+3. Configure your rendering blueprint to poll `Your_Project\Content\unreal_mailbox.json` on tick and render the incoming geometry commands.
+4. If paths differ from `G:/litho/...`, update `UNREAL_AUDIO_PATH` in `src/services/audio_service.py` and `mailbox_dir` in `src/core/tools.py`.
 
 ---
 
-## 🔒 Security Note (What is NOT in this Repo)
+## Guardrails & Evaluation Reference
 
-To maintain security, the following files are explicitly excluded via `.gitignore`:
+### Guardrail Status Codes
 
-* `.env` (Contains private API Keys)
-* `our_database/chroma_storage/` (Local vector database files)
-* Virtual environment folders (`venv/`, `.venv/`)
-* Unreal Engine `DerivedDataCache`, `Intermediate`, `Saved`, and `Binaries` folders
+| Trigger | Status | Description |
+| :--- | :--- | :--- |
+| Cleanroom SOPs, Equipment, Hazards | `QUERY_PASSED` | Routed into LangGraph agent pipeline |
+| Greetings, Identity ("Who are you?") | `DIALOG:` | Direct conversational reply without retrieval overhead |
+| Off-Topic, Jokes, Jailbreaks, Spam | `[RAIL_BLOCKED]` | Intercepted with safe domain refusal message |
 
----
+### DeepEval Quality Metrics
 
-## 📝 Key Implementation Details
-
-### Docling/Ollama Workflow
-Your codebase heavily relies on **Docling** for PDF conversion and local **bge-m3:latest** embeddings for superior multilingual document understanding without external API dependencies.
-
-### LLM Models
-The system utilizes Groq's high-performance models:
-* `gpt-oss-120b` for specialized drawing/geometry tasks
-* `llama-3.3-70b-versatile` for general routing and NIT Rourkela document queries
-
-### Hardcoded Paths Warning
-⚠️ **Important:** The paths for Unreal Engine integration are hardcoded to `G:\litho\...`. If cloning this repository on a different machine, you **must** update these paths in `app.py` and `backend.py` to match your Unreal Engine project structure.
-
-### CHATBOT Context
-The system is specifically trained to act as a knowledgeable assistant for  Lithography machine, understanding protocols, equipment specifications, and safety guidelines.
-
----
-
+| Metric | Threshold | Purpose |
+| :--- | :---: | :--- |
+| **Faithfulness** | $\ge 0.50$ | Verifies output is strictly grounded in retrieved documentation |
+| **Answer Relevancy** | $\ge 0.50$ | Evaluates answer completeness relative to user intent |
+| **Contextual Relevancy** | $\ge 0.50$ | Assesses precision and relevance of retrieved text chunks |
