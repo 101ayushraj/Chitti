@@ -163,7 +163,7 @@ RAG-Lithography/
 
 ### 2. Install Dependencies
 ```bash
-git clone <repository_url>
+git clone (https://github.com/101ayushraj/Litho_Agentic_RAG.git)
 cd RAG-Lithography
 
 python -m venv .venv
